@@ -98,7 +98,7 @@ def fetch_sheet_rows(sheet_name):
     return []
 
 def authenticate_user(login_input, password_input):
-    """Allow login by username or email for admin and staff accounts."""
+    """Allow login by username or email for admin, staff, and client accounts."""
     login_id = str(login_input).strip().lower()
     password = str(password_input).strip()
 
@@ -111,6 +111,22 @@ def authenticate_user(login_input, password_input):
         if (login_id == uname or login_id == uemail) and (password == upass):
             user['Profile_Image'] = format_drive_image(user.get('Profile_Image'))
             return user
+            
+    # Fallback: Allow clients who booked directly to login using their Email as username & Passport/Phone as password
+    booking_rows = fetch_sheet_rows("Booking")
+    for bk in booking_rows:
+        bmail = str(bk.get('Email', '')).strip().lower()
+        bphone = str(bk.get('Phone', '')).strip()
+        bpass = str(bk.get('Passport_Number', '')).strip()
+        
+        if login_id == bmail and (password == bpass or password == bphone):
+            return {
+                'Username': bk.get('Name', 'Client'),
+                'Email': bmail,
+                'Role': 'User',
+                'Profile_Image': 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'
+            }
+            
     return None
 
 def get_all_client_bookings():
@@ -120,7 +136,6 @@ def get_all_reports():
     return fetch_sheet_rows("Reports")
 
 def get_chatbot_qa_list():
-    """Fetch custom Q&A messages live from the Chatbot tab of Google Sheet."""
     if WEB_APP_URL:
         try:
             r = requests.get(f"{WEB_APP_URL}?action=get_chatbot", timeout=6)
@@ -193,12 +208,10 @@ def save_client_booking(data):
     if not isinstance(data, dict) or looks_like_demo_submission(data):
         return False
 
-    # Updated required list to include citizenship documents
     required = ['name', 'phone', 'email', 'passport_number', 'address', 'service', 'country', 'passport_copy', 'citizenship_front', 'citizenship_back', 'date', 'message']
     if any(not str(data.get(field, '')).strip() for field in required):
         return False
 
-    # Updated payload containing citizenship links to map directly to Google Sheet columns
     payload = {
         'timestamp': datetime.now().strftime("%Y-%m-%d %I:%M %p"),
         'name': data.get('name', ''),

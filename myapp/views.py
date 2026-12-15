@@ -161,7 +161,6 @@ def booking_view(request):
             response["Cache-Control"] = "public, max-age=300, s-maxage=600"
             return response
 
-        # Check Required Files from request.FILES
         uploaded_passport = request.FILES.get('passport_copy')
         uploaded_c_front = request.FILES.get('citizenship_front')
         uploaded_c_back = request.FILES.get('citizenship_back')
@@ -173,7 +172,6 @@ def booking_view(request):
             response["Cache-Control"] = "public, max-age=300, s-maxage=600"
             return response
 
-        # Save files securely
         passport_path, err1 = _save_document_file(uploaded_passport)
         c_front_path, err2 = _save_document_file(uploaded_c_front)
         c_back_path, err3 = _save_document_file(uploaded_c_back)
@@ -195,14 +193,13 @@ def booking_view(request):
         
         site_url = getattr(settings, 'PUBLIC_SITE_URL', 'https://aarogyagroup.com.np').rstrip('/')
         
-        # Explicitly assign public links to data keys matching google_sheets.py payload
         data['passport_copy'] = f"{site_url}/media/{passport_path}" if passport_path else ""
         data['citizenship_front'] = f"{site_url}/media/{c_front_path}" if c_front_path else ""
         data['citizenship_back'] = f"{site_url}/media/{c_back_path}" if c_back_path else ""
         data['other_document'] = f"{site_url}/media/{other_path}" if other_path else ""
 
         if save_client_booking(data):
-            messages.success(request, 'Thank you! Your booking and documents were saved successfully.')
+            messages.success(request, 'Thank you! Your booking and documents were saved successfully. You can log into the portal using your Email and Passport Number.')
         else:
             messages.info(request, 'Booking received. Our team will contact you soon.')
         return redirect('booking')
@@ -262,16 +259,24 @@ def _dashboard_records(user):
     bookings = get_all_client_bookings()
     reports = [_normalize_report(row) for row in get_all_reports()]
     role = get_role_redirect(user.get('role'))
+    
     if role == 'user_dashboard':
-        identity = {user.get('username', '').lower(), user.get('email', '').lower()}
-        bookings = [row for row in bookings if _row_value(row, 'Email', 'User_Email').lower() in identity]
-        reports = [row for row in reports if _row_value(row, 'Patient_Email', 'Email').lower() in identity and _row_value(row, 'Staff_Status', 'Status').lower() in {'approved', 'staff approved', 'complete', 'completed'}]
+        identity = {str(user.get('username', '')).lower(), str(user.get('email', '')).lower()}
+        bookings = [
+            row for row in bookings 
+            if str(row.get('Email', '')).strip().lower() in identity or str(row.get('Phone', '')).strip() in identity
+        ]
+        reports = [
+            row for row in reports 
+            if str(row.get('Patient_Email', row.get('Email', ''))).strip().lower() in identity and str(row.get('Staff_Status', row.get('Status', ''))).strip().lower() in {'approved', 'staff approved', 'complete', 'completed'}
+        ]
     elif role == 'doctor_dashboard':
         reports = [row for row in reports if not _row_value(row, 'Doctor', 'Doctor_Username') or _row_value(row, 'Doctor', 'Doctor_Username').lower() == user.get('username', '').lower()]
     elif role == 'manager_dashboard':
         reports = [row for row in reports if _row_value(row, 'Doctor_Status', 'Status').lower() in {'pending', 'submitted', 'doctor approved', 'approved'}]
     elif role == 'staff_dashboard':
         reports = [row for row in reports if _row_value(row, 'Manager_Status').lower() in {'approved', 'manager approved'}]
+        
     return list(reversed(bookings or [])), list(reversed(reports or []))
 
 def admin_login_view(request):
@@ -295,7 +300,7 @@ def admin_login_view(request):
             messages.success(request, f"Welcome {user.get('Username')} ({role})!")
             return redirect(get_role_redirect(role))
         else:
-            messages.error(request, 'Invalid username or password.')
+            messages.error(request, 'Invalid username, email or password/passport number.')
 
     return render(request, 'admin_login.html')
 
@@ -326,7 +331,7 @@ def doctor_dashboard_view(request):
     bookings, reports = _dashboard_records(doctor)
     return render(request, 'doctor_dashboard.html', _dashboard_context(doctor, doctor=doctor, bookings=bookings, reports=reports, can_create=True))
 
-def manager_dashboard_view(request):
+def manager_dashboard_view(request, *args, **kwargs):
     manager, response = _require_dashboard_role(request, 'manager_dashboard')
     if response:
         return response
@@ -383,7 +388,6 @@ def dashboard_action_view(request):
     else:
         messages.error(request, 'Update could not be saved in Google Sheet.')
     return redirect(get_role_redirect(user.get('role')))
-
 
 def admin_change_password_view(request):
     user = request.session.get('admin_user')
