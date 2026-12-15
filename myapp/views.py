@@ -264,7 +264,7 @@ def _dashboard_records(user):
         identity = {str(user.get('username', '')).lower(), str(user.get('email', '')).lower()}
         bookings = [
             row for row in bookings 
-            if str(row.get('Email', '')).strip().lower() in identity or str(row.get('Phone', '')).strip() in identity
+            if str(row.get('Email', row.get('email', ''))).strip().lower() in identity or str(row.get('Phone', row.get('phone', ''))).strip() in identity
         ]
         reports = [
             row for row in reports 
@@ -300,7 +300,7 @@ def admin_login_view(request):
             messages.success(request, f"Welcome {user.get('Username')} ({role})!")
             return redirect(get_role_redirect(role))
         else:
-            messages.error(request, 'Invalid username, email or password/passport number.')
+            messages.error(request, 'Invalid username, email, or password/passport number.')
 
     return render(request, 'admin_login.html')
 

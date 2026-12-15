@@ -112,16 +112,17 @@ def authenticate_user(login_input, password_input):
             user['Profile_Image'] = format_drive_image(user.get('Profile_Image'))
             return user
             
-    # Fallback: Allow clients who booked directly to login using their Email as username & Passport/Phone as password
+    # Fallback: Allow clients who booked directly to login using their Email and Passport Number / Phone
     booking_rows = fetch_sheet_rows("Booking")
     for bk in booking_rows:
-        bmail = str(bk.get('Email', '')).strip().lower()
-        bphone = str(bk.get('Phone', '')).strip()
-        bpass = str(bk.get('Passport_Number', '')).strip()
+        bmail = str(bk.get('Email', bk.get('email', ''))).strip().lower()
+        bphone = str(bk.get('Phone', bk.get('phone', ''))).strip()
+        bpass = str(bk.get('Passport_Number', bk.get('Passport Number', bk.get('passport_number', '')))).strip()
+        bname = str(bk.get('Name', bk.get('name', 'Client'))).strip()
         
-        if login_id == bmail and (password == bpass or password == bphone):
+        if login_id == bmail and (password == bpass or password == bphone or password.lower() == bpass.lower()):
             return {
-                'Username': bk.get('Name', 'Client'),
+                'Username': bname,
                 'Email': bmail,
                 'Role': 'User',
                 'Profile_Image': 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'
